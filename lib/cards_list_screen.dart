@@ -40,11 +40,37 @@ class _CardsListScreenState extends State<CardsListScreen> {
       // TODO 12: delete the document of this card from CardsDb.cards,
       //          wait for Firestore, then: if (!mounted) return;
       //          and the message 'נמחק'
-      await CardsDb.cards.doc(card.id).delete();
+      final ref = CardsDb.cards.doc(card.id);
+      final snapshot = await ref.get();
+      final data = snapshot.data();
+
+      if (data == null) return;
+
+      await ref.delete();
 
       if (!mounted) return;
 
-      _showMessage('נמחק');
+      ScaffoldMessenger.of(context).clearSnackBars();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('נמחק'),
+          duration: const Duration(seconds: 6),
+          action: SnackBarAction(
+            label: 'ביטול',
+            onPressed: () async {
+              try {
+                await ref.set(data);
+                if (!mounted) return;
+                _showMessage('הכרטיס שוחזר');
+              } on FirebaseException catch (e) {
+                if (!mounted) return;
+                _showMessage('Firestore: ${e.code}');
+              }
+            },
+          ),
+        ),
+      );
     } on FirebaseException catch (e) {
       if (!mounted) return;
       _showMessage('Firestore: ${e.code}');
@@ -94,6 +120,11 @@ class _CardsListScreenState extends State<CardsListScreen> {
                 final cards = snapshot.data!.docs
                     .map((doc) => BizCard.fromDoc(doc))
                     .toList();
+                if (cards.isEmpty) {
+                  return const Center(
+                    child: Text('אין עדיין כרטיסים. צרו את הראשון!'),
+                  );
+                }
                 // TODO 6: how many cards? for example: '3 כרטיסים בענן'
                 final countText = '${cards.length} כרטיסים בענן';
                 return Column(
